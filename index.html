@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>GPU FPS ベンチマーク</title>
+  <style>
+    body { margin: 0; background: black; color: white; text-align: center; }
+    canvas { display: block; margin: auto; background: #111; }
+    #fps { font-size: 18px; margin-top: 10px; }
+  </style>
+</head>
+<body>
+  <h1>GPU ベンチマーク (FPS測定)</h1>
+  <canvas id="glCanvas" width="600" height="400"></canvas>
+  <div id="fps">計測中...</div>
+
+  <script>
+    const canvas = document.getElementById("glCanvas");
+    const gl = canvas.getContext("webgl");
+
+    if (!gl) {
+      alert("WebGL がサポートされていません");
+    }
+
+    // シェーダー
+    const vsSource = `
+      attribute vec4 aVertexPosition;
+      void main(void) {
+        gl_Position = aVertexPosition;
+      }
+    `;
+    const fsSource = `
+      void main(void) {
+        gl_FragColor = vec4(0.2, 0.8, 1.0, 1.0);
+      }
+    `;
+
+    function loadShader(type, source) {
+      const shader = gl.createShader(type);
+      gl.shaderSource(shader, source);
+      gl.compileShader(shader);
+      return shader;
+    }
+
+    const vertexShader = loadShader(gl.VERTEX_SHADER, vsSource);
+    const fragmentShader = loadShader(gl.FRAGMENT_SHADER, fsSource);
+
+    const shaderProgram = gl.createProgram();
+    gl.attachShader(shaderProgram, vertexShader);
+    gl.attachShader(shaderProgram, fragmentShader);
+    gl.linkProgram(shaderProgram);
+    gl.useProgram(shaderProgram);
+
+    const positionBuffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, positionBuffer);
+
+    // 三角形を大量に用意
+    const numTriangles = 50000; // 数を増やすとGPU負荷UP
+    let positions = [];
+    for (let i = 0; i < numTriangles; i++) {
+      positions.push(Math.random()*2-1, Math.random()*2-1);
+      positions.push(Math.random()*2-1, Math.random()*2-1);
+      positions.push(Math.random()*2-1, Math.random()*2-1);
+    }
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(positions), gl.STATIC_DRAW);
+
+    const aVertexPosition = gl.getAttribLocation(shaderProgram, "aVertexPosition");
+    gl.vertexAttribPointer(aVertexPosition, 2, gl.FLOAT, false, 0, 0);
+    gl.enableVertexAttribArray(aVertexPosition);
+
+    // FPS計測用
+    let lastTime = performance.now();
+    let frames = 0;
+    let minFps = Infinity, maxFps = 0;
+    let avgFps = 0, totalFrames = 0, totalTime = 0;
+
+    function render() {
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.drawArrays(gl.TRIANGLES, 0, numTriangles * 3);
+
+      frames++;
+      totalFrames++;
+
+      let now = performance.now();
+      let delta = now - lastTime;
+      totalTime += delta;
+
+      if (delta >= 1000) {
+        let fps = frames / (delta / 1000);
+        minFps = Math.min(minFps, fps);
+        maxFps = Math.max(maxFps, fps);
+        avgFps = totalFrames / (totalTime / 1000);
+
+        document.getElementById("fps").innerHTML =
+          `現在: ${fps.toFixed(1)} FPS<br>` +
+          `平均: ${avgFps.toFixed(1)} FPS<br>` +
+          `最高: ${maxFps.toFixed(1)} FPS<br>` +
+          `最低: ${minFps.toFixed(1)} FPS`;
+
+        frames = 0;
+        lastTime = now;
+      }
+
+      requestAnimationFrame(render);
+    }
+    render();
+  </script>
+</body>
+</html>
